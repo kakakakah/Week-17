@@ -1,0 +1,134 @@
+---
+title: "Industry Statistical Analytics & Predictive Intelligence System"
+subtitle: "NYC HPD 311 Service Requests, 2023"
+author: "De Lara, Earl, Siguen, Jeremie Brandon, Timbol, Keith Gabrielle, Ventucillo, Joshua Emmanuel"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    number_sections: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+if (!file.exists("data/processed/cleaned.csv"))
+  stop("Run 04_Analysis_Pipeline.R first.")
+tab <- function(f) read.csv(file.path("outputs/tables", f), check.names = FALSE)
+show <- function(f, digits = 3) knitr::kable(tab(f), digits = digits)
+run <- function(f) source(file.path("R", f), local = new.env())
+quiet <- function(f) invisible(capture.output(run(f)))
+for (f in c("02_eda.R", "03_inference.R", "04_regression.R",
+            "05_classification.R", "06_ancova.R", "07_timeseries.R")) {
+  pdf(NULL); quiet(f); invisible(dev.off())
+}
+d <- read.csv("data/processed/cleaned.csv")
+perf <- tab("classification_performance.csv")
+reg <- tab("regression_performance.csv")
+acc <- tab("forecast_accuracy.csv")
+pct <- function(x) sprintf("%.1f%%", 100 * x)
+```
+
+# Executive summary
+In a sample of `r format(nrow(d), big.mark=",")` closed requests, `r pct(mean(d$closed_within_7d))` closed within 7 days and the median closure time was `r round(median(d$hours_to_close),1)` hours. Complaint type is strongly related to closure time. Borough differences are statistically clear but very small. The logistic model reaches `r pct(perf$accuracy[2])` test accuracy, against `r pct(perf$accuracy[1])` for the baseline.
+
+# Problem and questions
+**Decision question:** Where should HPD focus attention to close more requests within 7 days?
+
+1. Do closure times differ by borough and complaint type?
+2. Which factors are associated with closure within 7 days?
+3. How well can daily request volume be forecast?
+
+# Data and cleaning
+Source: NYC Open Data, 311 Service Requests, <https://data.cityofnewyork.us/resource/erm2-nwe9>, agency HPD, created in 2023. Public data used under the NYC Open Data terms of use. Addresses and coordinates were not downloaded. The code is in `R/00_download.R` and `R/01_clean.R`; the raw file is never modified.
+
+```{r}
+knitr::kable(read.csv("data/processed/data_quality_summary.csv"))
+knitr::kable(read.csv("data/processed/data_dictionary.csv"))
+```
+
+# Exploratory analysis
+```{r}
+show("descriptive_overall.csv", 2)
+show("summary_by_complaint_type.csv", 1)
+```
+
+```{r, echo=FALSE, out.width="90%"}
+knitr::include_graphics(list.files("outputs/figures", "^fig.*png$", full.names = TRUE))
+```
+
+Closure time is strongly right-skewed, so models use $y=\log(1+\text{hours})$. Heat/hot water requests close much faster than other types. All sampled mobile requests are heat/hot water, so channel comparisons are confounded. Daily volume rises in fall and winter and falls on weekends.
+
+# Statistical inference
+Test 1: $H_0$: closure within 7 days is independent of borough; $H_1$: they are associated (chi-square; all expected counts are at least 5). Test 2: $H_0$: mean log hours is equal across boroughs; $H_1$: at least one differs (Welch ANOVA, which allows unequal variances; large groups support the approximation). Significance level: 0.05.
+
+```{r}
+show("inference_tests.csv", 4)
+show("inference_posthoc.csv", 4)
+```
+
+Both null hypotheses are rejected, but both effect sizes are very small. Requests from the same building may not be independent.
+
+# Regression and diagnostics
+$$y_i=\beta_0+\beta_1x_{i1}+\dots+\beta_px_{ip}+\varepsilon_i$$
+Data are split 80/20 at random (seed 2026). The previous day's volume is used to avoid leakage.
+
+```{r}
+show("regression_performance.csv")
+show("regression_coefficients.csv", 4)
+show("regression_vif.csv")
+```
+
+```{r, echo=FALSE, out.width="90%"}
+knitr::include_graphics("outputs/figures/regression_diagnostics.png")
+```
+
+The multiple model has $R^2$ = `r round(reg$r2[3],3)` on training data, so much variation is unexplained. Inspect the plots for skew, curvature and uneven variance. Coefficients are associations on the log scale, not causal effects.
+
+# Logistic classification
+$$\log\frac{P(Y=1)}{1-P(Y=1)}=\beta_0+\beta^\top x$$
+$Y=1$ means closed within 168 hours. Threshold 0.5. Precision $=TP/(TP+FP)$, recall $=TP/(TP+FN)$, F1 is their harmonic mean. A metric is reported as NA if its denominator is zero.
+
+```{r}
+show("classification_balance.csv")
+show("classification_performance.csv")
+show("classification_odds_ratios.csv")
+```
+
+The model improves accuracy and, unlike the baseline, identifies late requests. Its F1 is about the same as the baseline, and recall is lower. The very large heat/hot water odds ratio (relative to appliance requests) drives much of the discrimination.
+
+# ANCOVA
+Borough is the group, log hours the outcome and daily volume the covariate. This is observational, not experimental.
+
+```{r}
+show("ancova_tests.csv", 4)
+show("ancova_adjusted_means.csv")
+```
+
+```{r, echo=FALSE, out.width="90%"}
+knitr::include_graphics("outputs/figures/ancova_diagnostics.png")
+```
+
+The equal-slopes test is not significant. Equal variances is rejected, so interpret the ANCOVA p-values with caution.
+
+# Time-series forecast
+Daily counts, weekly frequency (7), with the last 28 days held out. Baseline: seasonal naive. Comparison: additive Holt-Winters.
+
+```{r, echo=FALSE, out.width="90%"}
+knitr::include_graphics(c("outputs/figures/ts_decomposition.png",
+                          "outputs/figures/ts_forecast.png"))
+```
+
+```{r}
+show("forecast_accuracy.csv", 1)
+```
+
+Holt-Winters lowers MAE from `r round(acc$MAE[1])` to `r round(acc$MAE[2])`, but its MAPE of `r round(acc$MAPE[2],1)`% is still large. One year cannot establish yearly seasonality, and weather is not included.
+
+# Recommendations
+1. Monitor non-heat complaint types separately, because an overall average hides their longer closure times.
+2. Pilot a review of slower-category cases before day 7 and measure whether closure improves.
+3. Use the forecast only as a rough planning guide and update it with new data.
+4. Do not promote mobile reporting on the basis of speed.
+
+# Limitations and ethics
+Only 2023 is covered. Still-open requests were excluded, which may overstate on-time performance. Close time records administrative closure and may not mean the problem was solved. Reporting behaviour differs between communities, so request counts do not measure true need. Predictions should not be used to give some residents lower priority. No result here shows causation.

@@ -1,5 +1,5 @@
 "check","F_value","p_value","partial_eta_sq"
-"Borough (adjusted)",104.761356679625,5.06255290957143e-89,0.00831224186461087
-"Daily volume (covariate)",386.841639432291,8.52040505898408e-86,NA
-"Equal slopes (interaction)",1.17177377053463,0.32094965226444,NA
-"Equal variances (Brown-Forsythe)",76.113255964796,1.87095922504239e-64,NA
+"Borough (adjusted)",104.761356679628,5.0625529095415e-89,0.00831224186461111
+"Daily volume (covariate)",386.841639432279,8.52040505903422e-86,NA
+"Equal slopes (interaction)",1.17177377053314,0.320949652265111,NA
+"Equal variances (Brown-Forsythe)",76.113255964807,1.87095922500182e-64,NA
