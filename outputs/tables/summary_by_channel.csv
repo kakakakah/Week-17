@@ -1,0 +1,4 @@
+open_data_channel_type,n,median_hours,mean_hours,pct_closed_7d
+MOBILE,2913,36.3,41,99.9
+ONLINE,20818,72.1,401.8,66.8
+PHONE,26269,189.6,574.1,47
