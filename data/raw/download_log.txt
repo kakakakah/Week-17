@@ -1,0 +1,7 @@
+Source: https://data.cityofnewyork.us/resource/erm2-nwe9.csv
+Filter: agency='HPD' AND created_date >= '2023-01-01T00:00:00' AND created_date < '2024-01-01T00:00:00'
+Rows: 686947
+File size (MB): 80.6
+Columns: unique_key, created_date, closed_date, agency, complaint_type, status, borough, location_type, open_data_channel_type
+Downloaded at: 2026-12-16 07:27:52 UTC
+R version: R version 4.6.2 (2026-10-29)
